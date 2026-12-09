@@ -13,8 +13,8 @@ covered by an automated regression test that runs in CI.
 
 ## Highlights
 
-- **5 findings** (4 Critical, 1 High): BOLA, credential exposure, mass
-  assignment, SQL injection and account takeover
+- **6 findings** (4 Critical, 1 High, 1 Medium): BOLA, credential exposure,
+  mass assignment, SQL injection, account takeover and user enumeration
 - **Professional reporting**: per-finding reports with CWE and CVSS v3.1,
   a risk matrix, a prioritized remediation plan and an ISO/IEC 27001:2022
   Annex A control mapping
@@ -33,6 +33,7 @@ covered by an automated regression test that runs in CI.
 | F-03 | Mass assignment allows self-registration as administrator | API3:2023 | Critical | 9.1 | [`test_mass_assignment.py`](tests/test_mass_assignment.py) |
 | F-04 | SQL Injection on `GET /users/v1/{username}` | API8:2023 | Critical | 6.5 | [`test_sqli.py`](tests/test_sqli.py) |
 | F-05 | Unauthorized password change leads to account takeover | API1:2023 | Critical | 8.1 | [`test_auth.py`](tests/test_auth.py) |
+| F-06 | User enumeration through login error messages | API2:2023 | Medium | 5.3 | [`test_user_enumeration.py`](tests/test_user_enumeration.py) |
 
 Severity is the contextual risk rating used for prioritization; CVSS is the
 base score of each finding in isolation. See the reports for the reasoning.
@@ -91,7 +92,7 @@ Requirements: Python 3.10+, Docker, Git.
 
 ### Reading the results
 
-Expected result: **9 passed, 6 xfailed**.
+Expected result: **10 passed, 7 xfailed**.
 
 - **Passed**: legitimate-access tests. They prove that the normal workflow
   works (an owner can read its own book, a user can change its own password,
@@ -123,6 +124,7 @@ user is denied.
 | Get admin rights | server-side only (`admin` seed) | self-registration | `test_registration_creates_regular_user` | `test_user_cannot_set_admin_flag_during_registration` (F-03) |
 | Look up a user | any user, by exact name | injection payloads | `test_lookup_of_existing_user_returns_that_user` | `test_username_lookup_is_not_vulnerable_to_sql_injection` (F-04) |
 | See user data | username and email only | passwords, debug data | `test_user_list_works_without_exposing_passwords` | `test_debug_endpoint_*` (F-02) |
+| Log in | correct credentials | learning which usernames exist | `test_valid_credentials_return_token` | `test_failed_login_does_not_reveal_if_user_exists` (F-06) |
 
 | Identity | Password | Role |
 |---|---|---|
@@ -135,6 +137,7 @@ user is denied.
 | Marker | OWASP category |
 |---|---|
 | `api1_bola` | API1:2023 Broken Object Level Authorization |
+| `api2_broken_auth` | API2:2023 Broken Authentication |
 | `api3_property_auth` | API3:2023 Broken Object Property Level Authorization |
 | `api5_bfla` | API5:2023 Broken Function Level Authorization |
 | `api8_injection` | API8:2023 Security Misconfiguration (injection) |
@@ -157,7 +160,8 @@ api-security-test-suite/
 │   ├── auth_manual.py             #   F-05 unauthorized password change
 │   ├── bola_manual.py             #   F-01 BOLA
 │   ├── mass_assignment_manual.py  #   F-03 mass assignment
-│   └── sqli_manual.py             #   F-04 SQL injection
+│   ├── sqli_manual.py             #   F-04 SQL injection
+│   └── user_enum_manual.py        #   F-06 user enumeration
 ├── tests/                         # automated regression tests
 │   ├── conftest.py                #   shared fixtures (API client, login, DB reset)
 │   ├── identities.py              #   test accounts and their expected permissions
@@ -166,7 +170,8 @@ api-security-test-suite/
 │   ├── test_data_exposure.py
 │   ├── test_function_level_auth.py
 │   ├── test_mass_assignment.py
-│   └── test_sqli.py
+│   ├── test_sqli.py
+│   └── test_user_enumeration.py
 ├── reports/
 │   ├── FINDINGS.md                # detailed vulnerability reports
 │   └── RISK_SUMMARY.md            # risk matrix, remediation plan, control mapping

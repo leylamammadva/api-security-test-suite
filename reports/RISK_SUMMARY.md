@@ -16,6 +16,7 @@ and availability of user data.
 | F-03 | Mass assignment (self-registration as admin) | High | High | **Critical** | 9.1 | 3 |
 | F-02 | Unauthenticated debug endpoint exposes credentials | High | High | **Critical** | 9.1 | 4 |
 | F-01 | Broken Object Level Authorization | Medium | Medium | **High** | 6.5 | 5 |
+| F-06 | User enumeration through login messages | High | Low | **Medium** | 5.3 | 6 |
 
 **Likelihood** is High when exploitation needs no special tooling and no
 access beyond what any attacker can obtain: a single crafted HTTP request,
@@ -46,8 +47,9 @@ account or system compromise.
 | 3 | F-03 | Restrict registration to an explicit field allow-list | Low |
 | 4 | F-02 | Remove or restrict the debug endpoint; never return passwords | Low |
 | 5 | F-01 | Add an ownership check on every object-level endpoint | Medium |
+| 6 | F-06 | Return one generic error and status code for every failed login; add rate limiting | Low |
 
-All five fixes are low-to-medium effort and do not require architectural
+All six fixes are low-to-medium effort and do not require architectural
 changes, so remediation is recommended before any production deployment of
 this codebase.
 
@@ -60,6 +62,7 @@ this codebase.
 | F-03 | A.8.2 Privileged access rights, A.8.26 Application security requirements |
 | F-04 | A.8.26 Application security requirements, A.8.29 Security testing in development |
 | F-05 | A.8.2 Privileged access rights, A.8.5 Secure authentication |
+| F-06 | A.8.5 Secure authentication |
 
 ## Summary
 
@@ -67,11 +70,13 @@ this codebase.
 |---|---|
 | Critical | 4 |
 | High | 1 |
-| **Total** | **5** |
+| Medium | 1 |
+| **Total** | **6** |
 
-All five findings stem from insufficient server-side validation: the API
-trusts client-supplied input (object identifiers, extra JSON fields, raw
+Five of the six findings stem from insufficient server-side validation: the
+API trusts client-supplied input (object identifiers, extra JSON fields, raw
 strings used in queries, and the identity in the URL path) without checking
-authorization or sanitizing input. A consistent pattern across fixes is to
+authorization or sanitizing input. The sixth (F-06) is an information leak in
+error handling that makes attacks on authentication easier. A consistent pattern across fixes is to
 validate and authorize every request on the server, never relying on the
 client to behave correctly.

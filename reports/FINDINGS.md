@@ -34,6 +34,7 @@ the vulnerability is fixed.
 | [F-03](#f-03-mass-assignment-allows-self-registration-as-administrator) | Mass assignment allows self-registration as administrator | Critical | 9.1 |
 | [F-04](#f-04-sql-injection-on-get-usersv1username) | SQL Injection on `GET /users/v1/{username}` | Critical | 6.5 |
 | [F-05](#f-05-unauthorized-password-change-leads-to-account-takeover) | Unauthorized password change leads to account takeover | Critical | 8.1 |
+| [F-06](#f-06-user-enumeration-through-login-error-messages) | User enumeration through login error messages | Medium | 5.3 |
 
 ---
 
@@ -277,3 +278,56 @@ Test: `tests/test_auth.py`
   password change, even for the account owner.
 - Add an automated authorization test for every endpoint that modifies
   user data.
+
+---
+
+## F-06: User enumeration through login error messages
+
+| Field | Value |
+|---|---|
+| Severity | Medium |
+| CVSS v3.1 | 5.3 (Medium) `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N` |
+| OWASP API Top 10 (2023) | API2: Broken Authentication |
+| CWE | CWE-204: Observable Response Discrepancy |
+| Endpoint | `POST /users/v1/login` |
+| Status | Reproduced |
+
+### Description
+
+A failed login returns a different message depending on whether the username
+exists. The response for an existing user with a wrong password differs from
+the response for an unknown username. Both failures also return `200 OK`
+instead of `401 Unauthorized`.
+
+### Impact
+
+An anonymous attacker can build a list of valid usernames by sending login
+requests. The list makes password guessing and credential stuffing far more
+effective, especially combined with the missing rate limiting on the login
+endpoint and the other findings in this report.
+
+### Steps to reproduce
+
+1. Send `POST /users/v1/login` with `{"username": "name1", "password": "wrongpassword"}`.
+2. Send `POST /users/v1/login` with `{"username": "doesnotexist123", "password": "wrongpassword"}`.
+3. Compare the two responses.
+
+### Evidence
+
+- Expected: identical generic responses, e.g. `401` with
+  `"Username or password incorrect"`, for both requests
+- Actual: `200 OK` with `"Password is not correct for the given username."`
+  for the existing user, and `200 OK` with `"Username does not exist"` for the
+  unknown one
+
+Script: `poc/user_enum_manual.py`
+Test: `tests/test_user_enumeration.py`
+
+### Recommendation
+
+- Return one generic message and the same status code (`401`) for every
+  failed login.
+- Keep response timing similar for both cases (e.g. always compare against a
+  password hash, even for unknown users).
+- Add rate limiting and account lockout or progressive delays on the login
+  endpoint.
