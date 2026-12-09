@@ -8,6 +8,7 @@ from collections.abc import Iterator
 
 import pytest
 import requests
+from identities import Identity
 
 BASE_URL = os.environ.get("VAMPI_URL", "http://localhost:5000").rstrip("/")
 TIMEOUT = 10  # seconds, applied to every request
@@ -33,6 +34,9 @@ class ApiClient:
 
     def put(self, path: str, **kwargs) -> requests.Response:
         return self.request("PUT", path, **kwargs)
+
+    def delete(self, path: str, **kwargs) -> requests.Response:
+        return self.request("DELETE", path, **kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -64,9 +68,14 @@ def api() -> Iterator[ApiClient]:
 
 @pytest.fixture
 def login(api):
-    """Return a function that logs in and gives back the Authorization header."""
+    """Return a function that logs in (with an Identity or username/password)
+    and gives back the Authorization header."""
 
-    def _login(username: str, password: str) -> dict[str, str]:
+    def _login(user: Identity | str, password: str | None = None) -> dict[str, str]:
+        if isinstance(user, Identity):
+            username, password = user.username, user.password
+        else:
+            username = user
         response = api.post(
             "/users/v1/login",
             json={"username": username, "password": password},
