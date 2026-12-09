@@ -1,3 +1,15 @@
+# Virtual environments
 venv/
+.venv/
+
+# Python caches
 __pycache__/
+*.py[cod]
 .pytest_cache/
+.ruff_cache/
+
+# Test output
+test-results.xml
+
+# Local configuration
+.env

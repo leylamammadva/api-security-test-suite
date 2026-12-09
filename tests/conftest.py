@@ -4,6 +4,7 @@ The target URL can be overridden with the VAMPI_URL environment variable.
 """
 
 import os
+from collections.abc import Iterator
 
 import pytest
 import requests
@@ -54,7 +55,7 @@ def target_api_ready():
 
 
 @pytest.fixture
-def api() -> ApiClient:
+def api() -> Iterator[ApiClient]:
     """HTTP client for the target API."""
     client = ApiClient(BASE_URL)
     yield client
