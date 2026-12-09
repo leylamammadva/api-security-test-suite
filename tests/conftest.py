@@ -1,42 +1,79 @@
-"""Shared fixtures for the API security tests."""
+"""Shared fixtures for the API security tests.
+
+The target URL can be overridden with the VAMPI_URL environment variable.
+"""
+
+import os
 
 import pytest
 import requests
 
-BASE_URL = "http://localhost:5000"
+BASE_URL = os.environ.get("VAMPI_URL", "http://localhost:5000").rstrip("/")
+TIMEOUT = 10  # seconds, applied to every request
 
 
-@pytest.fixture(scope="function", autouse=True)
+class ApiClient:
+    """Thin wrapper around requests that adds the base URL and a timeout."""
+
+    def __init__(self, base_url: str, timeout: float = TIMEOUT) -> None:
+        self.base_url = base_url
+        self.timeout = timeout
+        self.session = requests.Session()
+
+    def request(self, method: str, path: str, **kwargs) -> requests.Response:
+        kwargs.setdefault("timeout", self.timeout)
+        return self.session.request(method, f"{self.base_url}{path}", **kwargs)
+
+    def get(self, path: str, **kwargs) -> requests.Response:
+        return self.request("GET", path, **kwargs)
+
+    def post(self, path: str, **kwargs) -> requests.Response:
+        return self.request("POST", path, **kwargs)
+
+    def put(self, path: str, **kwargs) -> requests.Response:
+        return self.request("PUT", path, **kwargs)
+
+
+@pytest.fixture(autouse=True)
 def target_api_ready():
-    """Stop early with a clear message if VAmPI is not running.
+    """Reset VAmPI's database before every test, or stop if it is unreachable.
 
-    Also (re)populates the test database before every test, so tests that
-    modify data (e.g. changing a password) cannot affect later tests.
+    Resetting keeps tests independent: a test that modifies data (e.g. a
+    password change) cannot affect the tests that run after it.
     """
     try:
-        requests.get(f"{BASE_URL}/createdb", timeout=5)
-    except requests.exceptions.ConnectionError:
+        response = requests.get(f"{BASE_URL}/createdb", timeout=TIMEOUT)
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
         pytest.exit(
-            "VAmPI is not reachable on localhost:5000. Start it with Docker first.",
+            f"VAmPI is not reachable at {BASE_URL}. Start it with Docker first "
+            "(see README) or set VAMPI_URL.",
             returncode=2,
         )
+    if response.status_code != 200:
+        pytest.exit(f"Resetting VAmPI failed (status {response.status_code}).", returncode=2)
 
 
 @pytest.fixture
-def base_url():
-    return BASE_URL
+def api() -> ApiClient:
+    """HTTP client for the target API."""
+    client = ApiClient(BASE_URL)
+    yield client
+    client.session.close()
 
 
 @pytest.fixture
-def login(base_url):
+def login(api):
     """Return a function that logs in and gives back the Authorization header."""
 
-    def _login(username, password):
-        response = requests.post(
-            f"{base_url}/users/v1/login",
+    def _login(username: str, password: str) -> dict[str, str]:
+        response = api.post(
+            "/users/v1/login",
             json={"username": username, "password": password},
         )
-        token = response.json()["auth_token"]
-        return {"Authorization": f"Bearer {token}"}
+        if response.status_code != 200 or "auth_token" not in response.text:
+            pytest.fail(
+                f"Login as {username!r} failed (status {response.status_code}): {response.text}"
+            )
+        return {"Authorization": f"Bearer {response.json()['auth_token']}"}
 
     return _login
