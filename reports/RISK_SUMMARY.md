@@ -9,21 +9,33 @@ Likelihood is rated against an attacker with no prior access (unauthenticated
 or a regular registered user). Impact considers confidentiality, integrity
 and availability of user data.
 
-| ID | Finding | Likelihood | Impact | Risk | Priority |
-|---|---|---|---|---|---|
-| F-05 | Unauthorized password change (account takeover) | High | High | **Critical** | 1 |
-| F-04 | SQL Injection | High | High | **Critical** | 2 |
-| F-03 | Mass assignment (self-registration as admin) | High | High | **Critical** | 3 |
-| F-02 | Unauthenticated debug endpoint exposes credentials | High | High | **Critical** | 4 |
-| F-01 | Broken Object Level Authorization | Medium | Medium | **High** | 5 |
+| ID | Finding | Likelihood | Impact | Risk | CVSS v3.1 | Priority |
+|---|---|---|---|---|---|---|
+| F-05 | Unauthorized password change (account takeover) | High | High | **Critical** | 8.1 | 1 |
+| F-04 | SQL Injection | High | High | **Critical** | 6.5 | 2 |
+| F-03 | Mass assignment (self-registration as admin) | High | High | **Critical** | 9.1 | 3 |
+| F-02 | Unauthenticated debug endpoint exposes credentials | High | High | **Critical** | 9.1 | 4 |
+| F-01 | Broken Object Level Authorization | Medium | Medium | **High** | 6.5 | 5 |
 
-**Likelihood** is High when exploitation requires no special access or
-tooling (a single crafted HTTP request); Medium when it requires a valid
-account but no special privileges.
+**Likelihood** is High when exploitation needs no special tooling and no
+access beyond what any attacker can obtain: a single crafted HTTP request,
+either anonymous or with an account. VAmPI allows open self-registration, so
+"requires a valid account" is not a meaningful barrier. Likelihood is Medium
+when the attacker must first discover a target object (e.g. a book title
+owned by another user) before the attack succeeds.
 
 **Impact** is High when the finding exposes or allows modification of other
 users' data, or grants elevated privileges; Medium when it exposes data
 scoped to individual records without a path to broader compromise.
+
+**Risk** combines likelihood and impact and is the rating used for
+prioritization. The CVSS v3.1 base score is shown for reference; it rates each
+finding in isolation and does not account for open registration or for
+chaining findings (for example, F-04 can be used to enumerate users that
+F-05 then takes over).
+
+**Priority** orders findings of equal risk by how directly they lead to
+account or system compromise.
 
 ## Remediation plan
 

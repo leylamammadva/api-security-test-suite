@@ -1,6 +1,41 @@
 # Findings
 
-Target: VAmPI (intentionally vulnerable API), running locally via Docker.
+## Scope and methodology
+
+| Item | Details |
+|---|---|
+| Target | [VAmPI](https://github.com/erev0s/VAmPI), an intentionally vulnerable REST API |
+| Environment | Local Docker container (`erev0s/vampi`), bound to `127.0.0.1:5000` |
+| Testing period | 8–9 November 2026 |
+| Approach | Grey-box: API documentation and test accounts (`name1`, `name2`) available |
+| Reference | OWASP API Security Top 10 (2023), CWE, CVSS v3.1 |
+| Tools | Python `requests` (manual proofs of concept in `poc/`), `pytest` (automated regression tests in `tests/`) |
+
+Each finding was first reproduced manually, then covered by an automated test
+that asserts the *secure* behaviour and is marked as an expected failure until
+the vulnerability is fixed.
+
+### Severity rating
+
+- **CVSS v3.1 base score** describes the technical severity of each finding in
+  isolation.
+- **Severity** is the contextual risk rating used for prioritization (see
+  [RISK_SUMMARY.md](RISK_SUMMARY.md)). It can be higher than the CVSS rating
+  because VAmPI allows open self-registration: any attacker can obtain the
+  low-privileged account that CVSS counts as a prerequisite (`PR:L`), and
+  several findings can be chained into a full compromise.
+
+## Summary
+
+| ID | Title | Severity | CVSS v3.1 |
+|---|---|---|---|
+| [F-01](#f-01-broken-object-level-authorization-on-get-booksv1book_title) | Broken Object Level Authorization on `GET /books/v1/{book_title}` | High | 6.5 |
+| [F-02](#f-02-unauthenticated-debug-endpoint-exposes-user-credentials) | Unauthenticated debug endpoint exposes user credentials | Critical | 9.1 |
+| [F-03](#f-03-mass-assignment-allows-self-registration-as-administrator) | Mass assignment allows self-registration as administrator | Critical | 9.1 |
+| [F-04](#f-04-sql-injection-on-get-usersv1username) | SQL Injection on `GET /users/v1/{username}` | Critical | 6.5 |
+| [F-05](#f-05-unauthorized-password-change-leads-to-account-takeover) | Unauthorized password change leads to account takeover | Critical | 8.1 |
+
+---
 
 ## F-01: Broken Object Level Authorization on GET /books/v1/{book_title}
 
@@ -8,6 +43,7 @@ Target: VAmPI (intentionally vulnerable API), running locally via Docker.
 |---|---|
 | Severity | High |
 | OWASP API Top 10 (2023) | API1: Broken Object Level Authorization |
+| CVSS v3.1 | 6.5 (Medium) `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N` |
 | CWE | CWE-639: Authorization Bypass Through User-Controlled Key |
 | Endpoint | `GET /books/v1/{book_title}` |
 | Status | Reproduced |
@@ -36,7 +72,7 @@ the admin) by changing the `book_title` value in the request.
 - Actual: `200 OK` with the response body
   `{"book_title": "bookTitle5", "owner": "name2", "secret": "secret for bookTitle5"}`
 
-Script: `bola_manual.py`
+Script: `poc/bola_manual.py`
 
 ### Recommendation
 
@@ -45,6 +81,7 @@ Script: `bola_manual.py`
 - Return `403` or `404` if they do not match.
 - Add an automated authorization test for this endpoint.
 
+---
 
 ## F-02: Unauthenticated debug endpoint exposes user credentials
 
@@ -52,6 +89,7 @@ Script: `bola_manual.py`
 |---|---|
 | Severity | Critical |
 | OWASP API Top 10 (2023) | API3: Broken Object Property Level Authorization (excessive data exposure) |
+| CVSS v3.1 | 9.1 (Critical) `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` |
 | CWE | CWE-306: Missing Authentication for Critical Function; CWE-200: Exposure of Sensitive Information |
 | Endpoint | `GET /users/v1/_debug` |
 | Status | Reproduced |
@@ -89,6 +127,7 @@ Tests: `tests/test_data_exposure.py`
 - Store passwords only as salted hashes (e.g. bcrypt or Argon2).
 - Review all endpoints for unintended data in responses.
 
+---
 
 ## F-03: Mass assignment allows self-registration as administrator
 
@@ -96,6 +135,7 @@ Tests: `tests/test_data_exposure.py`
 |---|---|
 | Severity | Critical |
 | OWASP API Top 10 (2023) | API3: Broken Object Property Level Authorization (mass assignment) |
+| CVSS v3.1 | 9.1 (Critical) `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N` |
 | CWE | CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes |
 | Endpoint | `POST /users/v1/register` |
 | Status | Reproduced |
@@ -124,7 +164,7 @@ functionality without any prior access to the system.
 - Expected: `"admin": false` (the extra field is ignored)
 - Actual: `"admin": true`
 
-Script: `mass_assignment_manual.py`
+Script: `poc/mass_assignment_manual.py`
 Test: `tests/test_mass_assignment.py`
 
 ### Recommendation
@@ -134,12 +174,15 @@ Test: `tests/test_mass_assignment.py`
 - Set sensitive properties such as `admin` on the server side only.
 - Do not bind request bodies directly to database models.
 
+---
+
 ## F-04: SQL Injection on GET /users/v1/{username}
 
 | Field | Value |
 |---|---|
 | Severity | Critical |
-| OWASP API Top 10 (2023) | API8: Security Misconfiguration (Injection) |
+| OWASP API Top 10 (2023) | API8: Security Misconfiguration (injection; listed separately as API8:2019 Injection) |
+| CVSS v3.1 | 6.5 (Medium) `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N` |
 | CWE | CWE-89: Improper Neutralization of Special Elements used in an SQL Command (SQL Injection) |
 | Endpoint | `GET /users/v1/{username}` |
 | Status | Reproduced |
@@ -171,7 +214,7 @@ depending on the underlying query and database permissions).
 - Actual: `200 OK` with another user's data:
   `{"username": "name1", "email": "mail1@mail.com"}`
 
-Script: `sqli_manual.py`
+Script: `poc/sqli_manual.py`
 Test: `tests/test_sqli.py`
 
 ### Recommendation
@@ -183,13 +226,15 @@ Test: `tests/test_sqli.py`
 - Add input validation on the `username` parameter (e.g. allowed
   character set).
 
-  
+---
+
 ## F-05: Unauthorized password change leads to account takeover
 
 | Field | Value |
 |---|---|
 | Severity | Critical |
 | OWASP API Top 10 (2023) | API1: Broken Object Level Authorization |
+| CVSS v3.1 | 8.1 (High) `CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N` |
 | CWE | CWE-639: Authorization Bypass Through User-Controlled Key; CWE-284: Improper Access Control |
 | Endpoint | `PUT /users/v1/{username}/password` |
 | Status | Reproduced |
@@ -220,7 +265,7 @@ of the account.
 - Actual: `204 No Content` (password changed), followed by a successful
   `200 OK` login as `name1` using the attacker-chosen password
 
-Script: `auth_manual.py`
+Script: `poc/auth_manual.py`
 Test: `tests/test_auth.py`
 
 ### Recommendation
