@@ -12,6 +12,7 @@ from identities import Identity
 
 BASE_URL = os.environ.get("VAMPI_URL", "http://localhost:5000").rstrip("/")
 TIMEOUT = 10  # seconds, applied to every request
+RESET_ATTEMPTS = 5
 
 
 class ApiClient:
@@ -46,16 +47,23 @@ def target_api_ready():
     Resetting keeps tests independent: a test that modifies data (e.g. a
     password change) cannot affect the tests that run after it.
     """
-    try:
-        response = requests.get(f"{BASE_URL}/createdb", timeout=TIMEOUT)
-    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-        pytest.exit(
-            f"VAmPI is not reachable at {BASE_URL}. Start it with Docker first "
-            "(see README) or set VAMPI_URL.",
-            returncode=2,
-        )
-    if response.status_code != 200:
-        pytest.exit(f"Resetting VAmPI failed (status {response.status_code}).", returncode=2)
+    # VAmPI gives each seed book a random title ("bookTitle" + 0..99). When two
+    # titles collide, the reset fails with a 500, so retry a few times.
+    for _ in range(RESET_ATTEMPTS):
+        try:
+            response = requests.get(f"{BASE_URL}/createdb", timeout=TIMEOUT)
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            pytest.exit(
+                f"VAmPI is not reachable at {BASE_URL}. Start it with Docker first "
+                "(see README) or set VAMPI_URL.",
+                returncode=2,
+            )
+        if response.status_code == 200:
+            return
+    pytest.exit(
+        f"Resetting VAmPI failed {RESET_ATTEMPTS} times (last status {response.status_code}).",
+        returncode=2,
+    )
 
 
 @pytest.fixture
